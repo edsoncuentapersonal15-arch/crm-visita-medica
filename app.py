@@ -16,6 +16,17 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+        /* Oculta la barra superior de Streamlit (Share, estrella, lápiz, menú) y el pie de página */
+        [data-testid="stToolbar"],
+        [data-testid="stHeader"],
+        header[data-testid="stHeader"],
+        .stAppDeployButton,
+        #MainMenu,
+        footer {
+            display: none !important;
+            visibility: hidden !important;
+        }
+
         /* Contenedor principal limpio y adaptable a móvil/escritorio */
         .block-container {
             padding-top: 1.2rem;
