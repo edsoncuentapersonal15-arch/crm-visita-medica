@@ -4,7 +4,7 @@ import requests
 import streamlit as st
 
 # ==========================================
-# CONFIGURACIÓN MOBILE-FIRST
+# CONFIGURACIÓN GENERAL Y ESTILO MODERNO
 # ==========================================
 st.set_page_config(
     page_title="Visita Médica CRM",
@@ -16,34 +16,136 @@ st.set_page_config(
 st.markdown(
     """
     <style>
+        /* Contenedor principal limpio y adaptable a móvil/escritorio */
         .block-container {
             padding-top: 1.2rem;
             padding-bottom: 3rem;
-            padding-left: 0.9rem;
-            padding-right: 0.9rem;
-            max-width: 540px;
+            padding-left: 1rem;
+            padding-right: 1rem;
+            max-width: 740px;
+        }
+
+        /* Cabecera estilo ficha médica moderna */
+        .crm-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: #EEF6FA;
+            border: 1.5px solid #B8D8E8;
+            border-radius: 16px;
+            padding: 14px 20px;
+            margin-bottom: 1.1rem;
+        }
+        .crm-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .crm-icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 10px;
+            background: #0F172A;
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+        }
+        .crm-brand-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #0F172A;
+            line-height: 1.15;
+        }
+        .crm-brand-sub {
+            font-size: 12px;
+            color: #475569;
+            line-height: 1.2;
+        }
+        .crm-main-title {
+            font-size: 22px;
+            font-weight: 900;
+            letter-spacing: 0.5px;
+            color: #0F172A;
+            text-align: right;
+        }
+
+        /* Títulos de sección en azul clínico */
+        .section-heading {
+            color: #0B5ED7;
+            font-size: 14px;
+            font-weight: 800;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            margin-top: 0.6rem;
+            margin-bottom: 0.65rem;
+            padding-bottom: 4px;
+            border-bottom: 1.5px solid #E2EEF6;
+        }
+
+        /* Tarjeta contenedora limpia */
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 16px !important;
+            border: 1px solid #DCEAF2 !important;
+            background-color: #FFFFFF !important;
+            padding: 6px 10px !important;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+        }
+
+        /* Inputs con estilo suave y redondeado */
+        div[data-baseweb="input"] > div,
+        div[data-baseweb="textarea"] > div,
+        div[data-baseweb="select"] > div {
+            background-color: #F3F8FB !important;
+            border: 1.5px solid #9EC5DC !important;
+            border-radius: 12px !important;
         }
         input, textarea, select {
             font-size: 16px !important;
+            color: #0F172A !important;
         }
-        div.stButton > button {
+
+        /* Botón principal */
+        div.stButton > button[kind="primary"] {
             min-height: 52px;
-            font-size: 17px !important;
-            font-weight: 600 !important;
-            border-radius: 12px !important;
-        }
-        div[role="radiogroup"] > label {
-            background-color: #F8F9FA;
-            border: 1px solid #E0E4E8;
-            border-radius: 10px;
-            padding: 10px 14px;
-            margin-bottom: 6px;
-            width: 100%;
-            cursor: pointer;
-        }
-        button[data-baseweb="tab"] {
             font-size: 16px !important;
-            padding: 10px 16px !important;
+            font-weight: 700 !important;
+            border-radius: 12px !important;
+            background-color: #0B5ED7 !important;
+            border: none !important;
+        }
+        div.stButton > button[kind="primary"]:hover {
+            background-color: #094BB0 !important;
+        }
+
+        /* Pestañas limpias */
+        button[data-baseweb="tab"] {
+            font-size: 15px !important;
+            font-weight: 700 !important;
+            padding: 10px 18px !important;
+        }
+
+        /* Apilar columnas en móviles pequeños */
+        @media (max-width: 640px) {
+            .crm-header {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 8px;
+            }
+            .crm-main-title {
+                text-align: left;
+                font-size: 19px;
+            }
+            div[data-testid="stHorizontalBlock"] {
+                flex-direction: column !important;
+                gap: 0.25rem !important;
+            }
+            div[data-testid="stHorizontalBlock"] > div {
+                width: 100% !important;
+                flex: 1 1 100% !important;
+            }
         }
     </style>
     """,
@@ -109,8 +211,24 @@ def guardar_visita_nube(fila_dict):
   obtener_datos_nube.clear()
 
 
-st.markdown("## 🩺 Visita Médica")
-st.caption("Registro rápido en campo • Conectado en la nube")
+# ==========================================
+# CABECERA MODERNA
+# ==========================================
+st.markdown(
+    """
+    <div class="crm-header">
+        <div class="crm-brand">
+            <div class="crm-icon-box">🩺</div>
+            <div>
+                <div class="crm-brand-title">Campo Médico</div>
+                <div class="crm-brand-sub">Registro en tiempo real</div>
+            </div>
+        </div>
+        <div class="crm-main-title">VISITA MÉDICA</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 try:
   df_visitas, opciones_lineas = obtener_datos_nube()
@@ -122,27 +240,33 @@ except Exception as err:
   )
   st.stop()
 
-tab_registro, tab_ruta = st.tabs(["📝 Registrar", "🎯 Mi Ruta CRM"])
+tab_registro, tab_ruta = st.tabs(["📝 Formulario de Visita", "🎯 Mi Ruta CRM"])
 
 # ==========================================
-# PESTAÑA 1: TARJETA MÓVIL DE REGISTRO
+# PESTAÑA 1: FORMULARIO ESTRUCTURADO Y LIMPIO
 # ==========================================
 with tab_registro:
   with st.container(border=True):
-    st.markdown("#### 1️⃣ Identificación")
-    visitadora = st.text_input(
-        "Tu nombre (Visitadora) *",
-        value=st.session_state.get("visitadora_guardada", ""),
-        placeholder="Ej. Valeria Quispe",
+    st.markdown(
+        '<div class="section-heading">Información del Médico</div>',
+        unsafe_allow_html=True,
     )
-    if visitadora.strip():
-      st.session_state["visitadora_guardada"] = visitadora.strip()
 
-    tipo_medico = st.radio(
-        "¿El médico ya está en la base?",
-        options=["➕ Médico Nuevo", "🔄 Médico ya visitado"],
-        horizontal=True,
-    )
+    col1, col2 = st.columns(2)
+    with col1:
+      visitadora = st.text_input(
+          "Visitadora médica *",
+          value=st.session_state.get("visitadora_guardada", ""),
+          placeholder="Ej. Valeria Quispe",
+      )
+      if visitadora.strip():
+        st.session_state["visitadora_guardada"] = visitadora.strip()
+    with col2:
+      tipo_medico = st.radio(
+          "Tipo de registro",
+          options=["➕ Médico Nuevo", "🔄 Ya visitado"],
+          horizontal=True,
+      )
 
     medicos_existentes = (
         sorted(
@@ -157,54 +281,68 @@ with tab_registro:
     )
 
     datos_previos = {}
-    if tipo_medico == "🔄 Médico ya visitado" and medicos_existentes:
-      doctor_nombre = st.selectbox(
-          "Selecciona el Dermatólogo *",
-          options=medicos_existentes,
+    col_doc, col_esp = st.columns([1.25, 0.75])
+    with col_doc:
+      if tipo_medico == "🔄 Ya visitado" and medicos_existentes:
+        doctor_nombre = st.selectbox(
+            "Nombre del Dermatólogo *",
+            options=medicos_existentes,
+        )
+        ultimas = df_visitas[
+            df_visitas["doctor"].astype(str).str.strip() == doctor_nombre
+        ]
+        if not ultimas.empty:
+          datos_previos = ultimas.iloc[-1].to_dict()
+      else:
+        if tipo_medico == "🔄 Ya visitado" and not medicos_existentes:
+          st.caption("Aún no hay médicos en la base; ingresa el primero.")
+        doctor_nombre = st.text_input(
+            "Nombre del Dermatólogo *",
+            placeholder="Ej. Dr. Jorge Paredes",
+        )
+    with col_esp:
+      especialidad = st.text_input(
+          "Especialidad",
+          value=str(datos_previos.get("especialidad", "") or "Dermatología"),
       )
-      ultimas = df_visitas[
-          df_visitas["doctor"].astype(str).str.strip() == doctor_nombre
-      ]
-      if not ultimas.empty:
-        datos_previos = ultimas.iloc[-1].to_dict()
-    else:
-      if tipo_medico == "🔄 Médico ya visitado" and not medicos_existentes:
-        st.info("Aún no hay médicos registrados. Ingresa el primero:")
-      doctor_nombre = st.text_input(
-          "Nombre del Dermatólogo *",
-          placeholder="Ej. Dr. Jorge Paredes",
+
+    st.markdown(
+        '<div class="section-heading">Ubicación del Consultorio</div>',
+        unsafe_allow_html=True,
+    )
+
+    col_cli, col_tel = st.columns([1.2, 0.8])
+    with col_cli:
+      clinica_consultorio = st.text_input(
+          "Clínica / Consultorio",
+          value=str(datos_previos.get("clinica_consultorio", "")),
+          placeholder="Ej. Clínica San Pablo - Cons. 304",
+      )
+    with col_tel:
+      telefono = st.text_input(
+          "Teléfono / WhatsApp",
+          value=str(datos_previos.get("telefono", "")),
+          placeholder="Ej. 987 654 321",
       )
 
-    especialidad = st.text_input(
-        "Especialidad",
-        value=str(datos_previos.get("especialidad", "") or "Dermatología"),
-    )
+    col_dir, col_dis = st.columns([1.25, 0.75])
+    with col_dir:
+      direccion = st.text_input(
+          "Dirección *",
+          value=str(datos_previos.get("direccion", "")),
+          placeholder="Ej. Av. El Polo 789",
+      )
+    with col_dis:
+      distrito = st.text_input(
+          "Distrito",
+          value=str(datos_previos.get("distrito", "")),
+          placeholder="Ej. Santiago de Surco",
+      )
 
-  with st.container(border=True):
-    st.markdown("#### 2️⃣ Ubicación del Consultorio")
-    clinica_consultorio = st.text_input(
-        "Clínica / Consultorio / Hospital",
-        value=str(datos_previos.get("clinica_consultorio", "")),
-        placeholder="Ej. Clínica San Pablo - Cons. 304",
+    st.markdown(
+        '<div class="section-heading">Diagnóstico y Seguimiento</div>',
+        unsafe_allow_html=True,
     )
-    direccion = st.text_input(
-        "Dirección *",
-        value=str(datos_previos.get("direccion", "")),
-        placeholder="Ej. Av. El Polo 789",
-    )
-    distrito = st.text_input(
-        "Distrito",
-        value=str(datos_previos.get("distrito", "")),
-        placeholder="Ej. Santiago de Surco",
-    )
-    telefono = st.text_input(
-        "Celular / WhatsApp del consultorio",
-        value=str(datos_previos.get("telefono", "")),
-        placeholder="Ej. 987 654 321",
-    )
-
-  with st.container(border=True):
-    st.markdown("#### 3️⃣ Diagnóstico de la Visita")
 
     opciones_compra = [
         "Nunca compró",
@@ -217,87 +355,99 @@ with tab_registro:
         if str(datos_previos.get("estado_compra", "")) in opciones_compra
         else 0
     )
-    estado_compra = st.radio(
-        "¿Compra nuestros productos?",
-        options=opciones_compra,
-        index=idx_compra,
-    )
 
-    nivel_interes = st.radio(
-        "Indicios de compra / Interés",
-        options=[
-            "❄️ Sin indicios",
-            "🌤️ Tibio (evalúa muestras)",
-            "🔥 Alto interés (quiere comprar)",
-        ],
-    )
+    col_est, col_int = st.columns(2)
+    with col_est:
+      estado_compra = st.selectbox(
+          "Estado de compra",
+          options=opciones_compra,
+          index=idx_compra,
+      )
+    with col_int:
+      nivel_interes = st.selectbox(
+          "Nivel de interés",
+          options=[
+              "❄️ Sin indicios",
+              "🌤️ Tibio (evalúa muestras)",
+              "🔥 Alto interés (quiere comprar)",
+          ],
+      )
 
-    prioridad = st.radio(
-        "Prioridad de seguimiento",
-        options=[
-            "🔴 Alta (visitar en 7 días)",
-            "🟡 Media (visitar en 15 días)",
-            "🟢 Baja (visitar en 30 días)",
-        ],
+    col_prio, col_prox = st.columns(2)
+    with col_prio:
+      prioridad = st.selectbox(
+          "Prioridad de seguimiento",
+          options=[
+              "🔴 Alta (visitar en 7 días)",
+              "🟡 Media (visitar en 15 días)",
+              "🟢 Baja (visitar en 30 días)",
+          ],
+      )
+    with col_prox:
+      dias_sugeridos = (
+          7 if "Alta" in prioridad else (15 if "Media" in prioridad else 30)
+      )
+      proxima_visita = st.date_input(
+          "Próxima visita",
+          value=date.today() + timedelta(days=dias_sugeridos),
+      )
+
+    st.markdown(
+        '<div class="section-heading">Líneas y Detalles de Visita</div>',
+        unsafe_allow_html=True,
     )
 
     lineas_abordadas = st.multiselect(
-        "Líneas presentadas / Muestras entregadas",
+        "Líneas abordadas / Muestras entregadas",
         options=opciones_lineas,
-        placeholder="Toca para elegir líneas...",
-    )
-
-    dias_sugeridos = (
-        7 if "Alta" in prioridad else (15 if "Media" in prioridad else 30)
-    )
-    proxima_visita = st.date_input(
-        "Fecha de próxima visita",
-        value=date.today() + timedelta(days=dias_sugeridos),
+        placeholder="Selecciona una o más líneas...",
     )
 
     observaciones = st.text_area(
-        "Nota clave de la visita",
-        height=80,
-        placeholder="Ej. Solicitó muestras de fotoprotector toque seco...",
+        "Observaciones / Acuerdos de la visita",
+        height=95,
+        placeholder="Ej. Solicitó muestras de fotoprotector toque seco para prueba clínica...",
     )
 
-  if st.button(
-      "💾 Guardar Visita",
-      type="primary",
-      use_container_width=True,
-  ):
-    if not visitadora.strip():
-      st.warning("⚠️ Por favor ingresa tu nombre.")
-    elif not str(doctor_nombre).strip():
-      st.warning("⚠️ Por favor ingresa o selecciona el médico.")
-    elif not direccion.strip():
-      st.warning("⚠️ Por favor ingresa la dirección del centro médico.")
-    else:
-      try:
-        nueva_fila = {
-            "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "visitadora": visitadora.strip(),
-            "doctor": str(doctor_nombre).strip(),
-            "especialidad": especialidad.strip(),
-            "clinica_consultorio": clinica_consultorio.strip(),
-            "direccion": direccion.strip(),
-            "distrito": distrito.strip(),
-            "telefono": telefono.strip(),
-            "estado_compra": estado_compra,
-            "nivel_interes": nivel_interes,
-            "prioridad": prioridad,
-            "lineas_abordadas": ", ".join(lineas_abordadas),
-            "proxima_visita": str(proxima_visita),
-            "observaciones": observaciones.strip(),
-        }
-        guardar_visita_nube(nueva_fila)
-        st.success(f"✅ Visita a **{doctor_nombre}** registrada en la nube.")
-        st.rerun()
-      except Exception as err_save:
-        st.error(f"Error al guardar: {err_save}")
+    st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
+
+    if st.button(
+        "💾 Guardar Visita",
+        type="primary",
+        use_container_width=True,
+    ):
+      if not visitadora.strip():
+        st.warning("⚠️ Por favor ingresa el nombre de la visitadora.")
+      elif not str(doctor_nombre).strip():
+        st.warning("⚠️ Por favor ingresa o selecciona el médico.")
+      elif not direccion.strip():
+        st.warning("⚠️ Por favor ingresa la dirección del consultorio.")
+      else:
+        try:
+          nueva_fila = {
+              "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M"),
+              "visitadora": visitadora.strip(),
+              "doctor": str(doctor_nombre).strip(),
+              "especialidad": especialidad.strip(),
+              "clinica_consultorio": clinica_consultorio.strip(),
+              "direccion": direccion.strip(),
+              "distrito": distrito.strip(),
+              "telefono": telefono.strip(),
+              "estado_compra": estado_compra,
+              "nivel_interes": nivel_interes,
+              "prioridad": prioridad,
+              "lineas_abordadas": ", ".join(lineas_abordadas),
+              "proxima_visita": str(proxima_visita),
+              "observaciones": observaciones.strip(),
+          }
+          guardar_visita_nube(nueva_fila)
+          st.success(f"✅ Visita a **{doctor_nombre}** guardada correctamente.")
+          st.rerun()
+        except Exception as err_save:
+          st.error(f"Error al guardar: {err_save}")
 
 # ==========================================
-# PESTAÑA 2: TARJETAS MÓVILES DE SEGUIMIENTO CRM
+# PESTAÑA 2: TARJETAS DE SEGUIMIENTO CRM
 # ==========================================
 with tab_ruta:
   if df_visitas.empty:
@@ -328,24 +478,30 @@ with tab_ruta:
         df_ultimo["prioridad"].astype(str).str.contains("Alta", na=False).sum()
     )
 
-    st.info(
-        f"📌 **{len(df_ultimo)} médicos** en base • **{pendientes_hoy}** para"
-        f" visitar hoy/vencidos • **{alta_prio}** prioridad alta"
-    )
+    with st.container(border=True):
+      st.markdown(
+          '<div class="section-heading">Resumen de Ruta</div>',
+          unsafe_allow_html=True,
+      )
+      m1, m2, m3 = st.columns(3)
+      m1.metric("Médicos", len(df_ultimo))
+      m2.metric("Hoy / Vencidos", pendientes_hoy)
+      m3.metric("Prioridad Alta", alta_prio)
 
-    filtro_rapido = st.radio(
-        "Ver lista de:",
-        options=[
-            "🔥 Todos por próxima fecha",
-            "🔴 Solo Prioridad Alta",
-            "⏰ Vencidos / Para hoy",
-        ],
-        horizontal=True,
-    )
-
-    buscar_txt = st.text_input(
-        "Buscar doctor o distrito", placeholder="Ej. Surco, Pérez..."
-    )
+      col_f1, col_f2 = st.columns([1.15, 0.85])
+      with col_f1:
+        filtro_rapido = st.selectbox(
+            "Filtrar ruta",
+            options=[
+                "🔥 Todos por próxima fecha",
+                "🔴 Solo Prioridad Alta",
+                "⏰ Vencidos / Para hoy",
+            ],
+        )
+      with col_f2:
+        buscar_txt = st.text_input(
+            "Buscar", placeholder="Doctor, distrito o clínica..."
+        )
 
     df_lista = df_ultimo.copy()
     if filtro_rapido == "🔴 Solo Prioridad Alta":
@@ -375,7 +531,11 @@ with tab_ruta:
 
     for _, med in df_lista.iterrows():
       with st.container(border=True):
-        st.markdown(f"### 👨‍⚕️ {med['doctor']}")
+        st.markdown(
+            '<div class="section-heading">Ficha de Seguimiento</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(f"**👨‍⚕️ {med['doctor']}** — *{med.get('especialidad', '')}*")
         st.caption(
             f"🏥 {med.get('clinica_consultorio') or 'Consultorio'} • 📍"
             f" {med.get('direccion', '')} ({med.get('distrito', '')})"
@@ -388,6 +548,8 @@ with tab_ruta:
             f"**Prioridad:** {med.get('prioridad', '')} | 📅 **Próx. visita:**"
             f" `{str(med.get('proxima_visita', ''))[:10]}`"
         )
+        if str(med.get("telefono", "")).strip():
+          st.write(f"📞 **Teléfono:** {med['telefono']}")
         if str(med.get("lineas_abordadas", "")).strip():
           st.write(f"🧴 **Líneas:** {med['lineas_abordadas']}")
         if str(med.get("observaciones", "")).strip():
