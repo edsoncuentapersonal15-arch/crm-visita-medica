@@ -208,6 +208,7 @@ APPS_SCRIPT_URL = st.secrets["APPS_SCRIPT_URL"]
 COLUMNAS_VISITAS = [
     "fecha_registro",
     "visitadora",
+    "correo_usuario",
     "tipo_registro",
     "doctor",
     "distrito",
@@ -217,6 +218,12 @@ COLUMNAS_VISITAS = [
     "zona",
     "especialidad",
     "autoriza_grabar",
+    "desea_capacitacion",
+    "fecha_capacitacion",
+    "hora_capacitacion",
+    "break_capacitacion",
+    "capacidad_auditorio",
+    "lugar_capacitacion",
     "accion_pitch",
     "sampling_realizado",
     "cantidad_sampling",
@@ -308,7 +315,7 @@ ESPECIALIDADES = [
 ]
 
 
-@st.cache_data(ttl=15, show_spinner="Cargando base de médicos...")
+@st.cache_data(ttl=15, show_spinner="Cargando base de datos...")
 def obtener_datos_nube():
   resp = requests.get(APPS_SCRIPT_URL, timeout=15)
   resp.raise_for_status()
@@ -324,11 +331,113 @@ def obtener_datos_nube():
         df[col] = ""
     df = df[COLUMNAS_VISITAS]
 
-  return df
+  usuarios = data.get("usuarios", [])
+  df_usuarios = (
+      pd.DataFrame(usuarios)
+      if usuarios
+      else pd.DataFrame(columns=["correo", "contraseña", "nombre"])
+  )
+
+  return df, df_usuarios
 
 
-def guardar_visita_nube(fila_dict):
-  resp = requests.post(APPS_SCRIPT_URL, json=fila_dict, timeout=15)
+def construir_resumen_correo(fila_dict):
+  lineas = [
+      "RESUMEN DE FICHA DE REGISTRO DE CAMPO - LABORATORIO VENA",
+      "=" * 55,
+      f"Fecha de registro: {fila_dict.get('fecha_registro', '')}",
+      (
+          f"Usuario / Visitadora: {fila_dict.get('visitadora', '')} "
+          f"({fila_dict.get('correo_usuario', '')})"
+      ),
+      f"Tipo de registro: {fila_dict.get('tipo_registro', '')}",
+      (
+          f"Doctor: {fila_dict.get('doctor', '')} | "
+          f"Especialidad: {fila_dict.get('especialidad', '')}"
+      ),
+      (
+          f"Establecimiento: {fila_dict.get('tipo_establecimiento', '')} - "
+          f"{fila_dict.get('nombre_establecimiento', '')}"
+      ),
+      (
+          f"Distrito / Zona: {fila_dict.get('distrito', '')} / "
+          f"{fila_dict.get('zona', '')}"
+      ),
+      (
+          f"Horario de visita: {fila_dict.get('horario_visita', '')} | "
+          f"Autoriza grabar: {fila_dict.get('autoriza_grabar', '')}"
+      ),
+      (
+          f"Desea capacitación: {fila_dict.get('desea_capacitacion', '')} | "
+          f"Fecha: {fila_dict.get('fecha_capacitacion', '')} | "
+          f"Hora: {fila_dict.get('hora_capacitacion', '')}"
+      ),
+      (
+          f"Break (compartir): {fila_dict.get('break_capacitacion', '')} | "
+          f"Capacidad auditorio: {fila_dict.get('capacidad_auditorio', '')} | "
+          f"Lugar: {fila_dict.get('lugar_capacitacion', '')}"
+      ),
+      "-" * 55,
+      "PITCH Y SAMPLING:",
+      f"Acciones: {fila_dict.get('accion_pitch', '')}",
+      (
+          f"Sampling realizado: {fila_dict.get('sampling_realizado', '')} | "
+          f"Cantidad: {fila_dict.get('cantidad_sampling', '')}"
+      ),
+      f"Próxima visita: {fila_dict.get('proxima_visita', '')}",
+      "-" * 55,
+      "FEEDBACK DEL MÉDICO:",
+      f"Hidratante que receta: {fila_dict.get('hidratante_receta', '')}",
+      f"Marca actual: {fila_dict.get('marca_actual', '')}",
+      (
+          f"Nivel de interés: {fila_dict.get('nivel_interes', '')} | "
+          f"Objeción: {fila_dict.get('objecion', '')}"
+      ),
+      "-" * 55,
+      "FARMACIA ALIADA Y CONTACTOS:",
+      (
+          f"Farmacia cercana: {fila_dict.get('farmacia_aliada', '')} | "
+          f"Encargado: {fila_dict.get('encargado_farmacia', '')}"
+      ),
+      (
+          f"Stock ALMA: {fila_dict.get('stock_alma', '')} | "
+          f"Quiere Sell-In: {fila_dict.get('quiere_sell_in', '')}"
+      ),
+      (
+          f"Horario atención: {fila_dict.get('horario_atencion', '')} | "
+          f"Días: {fila_dict.get('dias_atencion', '')} | "
+          f"WhatsApp: {fila_dict.get('whatsapp', '')}"
+      ),
+      "-" * 55,
+      "COMPETENCIA Y CIERRE DEL DÍA:",
+      (
+          "Farmacia más cercana (comp.): "
+          f"{fila_dict.get('farmacia_cercana_comp', '')}"
+      ),
+      (
+          f"Marcas competencia: {fila_dict.get('marcas_competencia', '')} | "
+          f"Rango precios: {fila_dict.get('rango_precios_comp', '')}"
+      ),
+      (
+          f"Cobertura: {fila_dict.get('cobertura', '')} | "
+          f"Sampling cierre: {fila_dict.get('sampling_cierre', '')} | "
+          f"Feedback cierre: {fila_dict.get('feedback_cierre', '')}"
+      ),
+      f"Observaciones / Compromiso: {fila_dict.get('observaciones', '')}",
+  ]
+  return "\n".join(lineas)
+
+
+def guardar_visita_nube(fila_dict, correo_destino, resumen_texto):
+  payload = dict(fila_dict)
+  payload["destinatario_correo"] = correo_destino
+  payload["asunto_correo"] = (
+      f"Resumen Ficha de Campo: {fila_dict.get('doctor', '')} "
+      f"({fila_dict.get('fecha_registro', '')})"
+  )
+  payload["cuerpo_correo"] = resumen_texto
+
+  resp = requests.post(APPS_SCRIPT_URL, json=payload, timeout=15)
   resp.raise_for_status()
   resultado = resp.json()
   if resultado.get("status") != "ok":
@@ -361,7 +470,7 @@ st.markdown(
 )
 
 try:
-  df_visitas = obtener_datos_nube()
+  df_visitas, df_usuarios = obtener_datos_nube()
 except Exception as err:
   st.error(f"No se pudo conectar con Google Sheets: {err}")
   st.info(
@@ -369,6 +478,73 @@ except Exception as err:
       " 'Cualquier persona'."
   )
   st.stop()
+
+# ==========================================
+# INICIO DE SESIÓN CON HOJA DE USUARIOS
+# ==========================================
+if "usuario_logueado" not in st.session_state:
+  st.session_state["usuario_logueado"] = None
+
+if not st.session_state["usuario_logueado"]:
+  with st.container(border=True):
+    st.markdown(
+        '<div class="section-heading">Inicio de Sesión de Usuario</div>',
+        unsafe_allow_html=True,
+    )
+    correo_login = st.text_input(
+        "Correo electrónico",
+        placeholder="visitadora@laboratoriovenaperu.com",
+    )
+    password_login = st.text_input(
+        "Contraseña",
+        type="password",
+        placeholder="Ingrese su contraseña",
+    )
+    if st.button("🔐 Ingresar", type="primary", use_container_width=True):
+      correo_limpio = correo_login.strip().lower()
+      pass_limpia = password_login.strip()
+
+      if df_usuarios.empty:
+        st.error(
+            "No se encontraron usuarios en la pestaña 'Usuarios' de Google"
+            " Sheets."
+        )
+      else:
+        coincidencias = df_usuarios[
+            (
+                df_usuarios["correo"].astype(str).str.strip().str.lower()
+                == correo_limpio
+            )
+            & (df_usuarios["contraseña"].astype(str).str.strip() == pass_limpia)
+        ]
+        if not coincidencias.empty:
+          fila_usr = coincidencias.iloc[0].to_dict()
+          nombre_usr = str(fila_usr.get("nombre", "")).strip() or str(
+              fila_usr.get("correo", "")
+          ).strip()
+          st.session_state["usuario_logueado"] = {
+              "correo": str(fila_usr.get("correo", "")).strip(),
+              "nombre": nombre_usr,
+          }
+          st.rerun()
+        else:
+          st.error("Correo o contraseña incorrectos.")
+  st.stop()
+
+usuario_actual = st.session_state["usuario_logueado"]
+correo_usuario_activo = usuario_actual["correo"]
+nombre_usuario_activo = usuario_actual["nombre"]
+
+col_usr_info, col_usr_salir = st.columns([1.5, 0.5])
+with col_usr_info:
+  st.caption(
+      f"👤 Sesión activa: **{nombre_usuario_activo}**"
+      f" ({correo_usuario_activo})"
+  )
+with col_usr_salir:
+  if st.button("Cerrar sesión", use_container_width=True):
+    st.session_state["usuario_logueado"] = None
+    st.rerun()
 
 tab_registro, tab_ruta = st.tabs(["📝 Ficha de Campo", "🎯 Ruta y Médicos"])
 
@@ -386,12 +562,10 @@ with tab_registro:
     )
 
     visitadora = st.text_input(
-        "Visitadora Médica *",
-        value=st.session_state.get("visitadora_guardada", ""),
+        "Visitadora Médica",
+        value=nombre_usuario_activo,
         placeholder="Nombre de la visitadora",
     )
-    if visitadora.strip():
-      st.session_state["visitadora_guardada"] = visitadora.strip()
 
     modulo_medico = st.radio(
         "Seleccione el módulo de atención:",
@@ -423,12 +597,12 @@ with tab_registro:
             " Nuevo Doctor' para crear el primero."
         )
         doctor_nombre = st.text_input(
-            "Nombre del Doctor *",
+            "Nombre del Doctor",
             placeholder="Ej. Dr. Carlos Mendoza",
         )
       else:
         doctor_nombre = st.selectbox(
-            "Buscar / Seleccionar Doctor Registrado *",
+            "Buscar / Seleccionar Doctor Registrado",
             options=medicos_existentes,
         )
         historial_doc = df_visitas[
@@ -437,14 +611,15 @@ with tab_registro:
         if not historial_doc.empty:
           datos_previos = historial_doc.iloc[-1].to_dict()
           st.info(
-              f"📋 **Última visita:** {str(datos_previos.get('fecha_registro', ''))[:10]} | "
-              f"**Especialidad:** {datos_previos.get('especialidad', '-')} | "
-              f"**Distrito:** {datos_previos.get('distrito', '-')} | "
-              f"**Interés:** {datos_previos.get('nivel_interes', '-')}"
+              "📋 **Última visita:**"
+              f" {str(datos_previos.get('fecha_registro', ''))[:10]} |"
+              f" **Especialidad:** {datos_previos.get('especialidad', '-')} |"
+              f" **Distrito:** {datos_previos.get('distrito', '-')} |"
+              f" **Interés:** {datos_previos.get('nivel_interes', '-')}"
           )
     else:
       doctor_nombre = st.text_input(
-          "Nombre del Doctor *",
+          "Nombre del Doctor",
           placeholder="Ej. Dr. Carlos Mendoza",
       )
 
@@ -457,7 +632,7 @@ with tab_registro:
           else DISTRITOS_LIMA.index("Miraflores")
       )
       distrito = st.selectbox(
-          "Distrito (Lima) *",
+          "Distrito (Lima)",
           options=DISTRITOS_LIMA,
           index=idx_distrito,
       )
@@ -468,7 +643,7 @@ with tab_registro:
           tipos_estab.index(estab_previo) if estab_previo in tipos_estab else 0
       )
       tipo_establecimiento = st.selectbox(
-          "Tipo de Establecimiento *",
+          "Tipo de Establecimiento",
           options=tipos_estab,
           index=idx_estab,
       )
@@ -482,7 +657,7 @@ with tab_registro:
       )
     with col_m4:
       horario_visita = st.text_input(
-          "Horario de Visita *",
+          "Horario de Visita",
           value=str(datos_previos.get("horario_visita", "")),
           placeholder="Ej. 10:30 a.m. - 11:30 a.m.",
       )
@@ -490,9 +665,11 @@ with tab_registro:
     col_m5, col_m6, col_m7 = st.columns(3)
     with col_m5:
       zona_previa = str(datos_previos.get("zona", "")).strip()
-      idx_zona = ZONAS_LIMA.index(zona_previa) if zona_previa in ZONAS_LIMA else 0
+      idx_zona = (
+          ZONAS_LIMA.index(zona_previa) if zona_previa in ZONAS_LIMA else 0
+      )
       zona = st.selectbox(
-          "Zona *",
+          "Zona",
           options=ZONAS_LIMA,
           index=idx_zona,
       )
@@ -504,7 +681,7 @@ with tab_registro:
           else 0
       )
       especialidad = st.selectbox(
-          "Especialidad *",
+          "Especialidad",
           options=ESPECIALIDADES,
           index=idx_esp,
       )
@@ -517,9 +694,51 @@ with tab_registro:
           else 1
       )
       autoriza_grabar = st.selectbox(
-          "¿Autoriza grabar en su local? *",
+          "¿Autoriza grabar en su local?",
           options=opciones_grabar,
           index=idx_grabar,
+      )
+
+    desea_capacitacion = st.selectbox(
+        "¿Desea capacitación?",
+        options=["No", "Sí"],
+    )
+
+    fecha_capacitacion_str = ""
+    hora_capacitacion = ""
+    break_capacitacion = ""
+    capacidad_auditorio = ""
+    lugar_capacitacion = ""
+
+    if desea_capacitacion == "Sí":
+      col_cap1, col_cap2 = st.columns(2)
+      with col_cap1:
+        fecha_cap_val = st.date_input(
+            "Fecha de la capacitación",
+            value=date.today() + timedelta(days=7),
+        )
+        fecha_capacitacion_str = str(fecha_cap_val)
+      with col_cap2:
+        hora_capacitacion = st.text_input(
+            "Hora de la capacitación",
+            placeholder="Ej. 04:00 p.m.",
+        )
+
+      col_cap3, col_cap4 = st.columns(2)
+      with col_cap3:
+        break_capacitacion = st.text_input(
+            "¿Desea algún break (compartir)?",
+            placeholder="Ej. Sí, coffee break / bocaditos",
+        )
+      with col_cap4:
+        capacidad_auditorio = st.text_input(
+            "Capacidad del auditorio",
+            placeholder="Ej. 25 personas",
+        )
+
+      lugar_capacitacion = st.text_input(
+          "Lugar de la capacitación",
+          placeholder="Ej. Auditorio Clínica / Consultorio",
       )
 
   # ------------------------------------------
@@ -531,24 +750,71 @@ with tab_registro:
         unsafe_allow_html=True,
     )
 
-    col_p1, col_p2 = st.columns(2)
-    with col_p1:
-      accion_pitch = st.selectbox(
-          "Acción realizada *",
-          options=[
-              "Pitch realizado",
-              "Sampling entregado",
-              "Folleto entregado",
-              "Entrega en mano",
-          ],
+    for key_btn in [
+        "btn_sel_pitch",
+        "btn_sel_sampling",
+        "btn_sel_folleto",
+    ]:
+      if key_btn not in st.session_state:
+        st.session_state[key_btn] = False
+
+    st.caption("Seleccione una, varias o todas las acciones realizadas:")
+    b_col1, b_col2, b_col3 = st.columns(3)
+    with b_col1:
+      label_pitch = (
+          "✅ Pitch realizado"
+          if st.session_state["btn_sel_pitch"]
+          else "Pitch realizado"
       )
+      if st.button(label_pitch, key="toggle_pitch", use_container_width=True):
+        st.session_state["btn_sel_pitch"] = not st.session_state["btn_sel_pitch"]
+        st.rerun()
+
+    with b_col2:
+      label_sampling = (
+          "✅ Sampling entregado"
+          if st.session_state["btn_sel_sampling"]
+          else "Sampling entregado"
+      )
+      if st.button(
+          label_sampling, key="toggle_sampling", use_container_width=True
+      ):
+        st.session_state["btn_sel_sampling"] = not st.session_state[
+            "btn_sel_sampling"
+        ]
+        st.rerun()
+
+    with b_col3:
+      label_folleto = (
+          "✅ Folleto entregado"
+          if st.session_state["btn_sel_folleto"]
+          else "Folleto entregado"
+      )
+      if st.button(
+          label_folleto, key="toggle_folleto", use_container_width=True
+      ):
+        st.session_state["btn_sel_folleto"] = not st.session_state[
+            "btn_sel_folleto"
+        ]
+        st.rerun()
+
+    acciones_marcadas = []
+    if st.session_state["btn_sel_pitch"]:
+      acciones_marcadas.append("Pitch realizado")
+    if st.session_state["btn_sel_sampling"]:
+      acciones_marcadas.append("Sampling entregado")
+    if st.session_state["btn_sel_folleto"]:
+      acciones_marcadas.append("Folleto entregado")
+
+    accion_pitch = ", ".join(acciones_marcadas)
+
+    col_p2, col_p3, col_p4 = st.columns(3)
     with col_p2:
       sampling_realizado = st.selectbox(
-          "¿Se realizó el sampling? *",
+          "¿Se realizó el sampling?",
           options=["Sí", "No"],
+          index=0 if st.session_state["btn_sel_sampling"] else 1,
       )
-
-    col_p3, col_p4 = st.columns(2)
     with col_p3:
       cantidad_sampling = st.text_input(
           "Cantidad de sampling",
@@ -556,7 +822,7 @@ with tab_registro:
       )
     with col_p4:
       proxima_visita = st.date_input(
-          "Fecha de próxima visita *",
+          "Fecha de próxima visita",
           value=date.today() + timedelta(days=7),
       )
 
@@ -586,12 +852,12 @@ with tab_registro:
     col_f3, col_f4 = st.columns(2)
     with col_f3:
       nivel_interes = st.selectbox(
-          "Nivel de interés *",
+          "Nivel de interés",
           options=["Alto", "Medio", "Bajo"],
       )
     with col_f4:
       objecion_sel = st.selectbox(
-          "Objeción principal *",
+          "Objeción principal",
           options=[
               "Precio",
               "No lo conoce",
@@ -605,7 +871,7 @@ with tab_registro:
     otra_objecion_texto = ""
     if objecion_sel == "Otro":
       otra_objecion_texto = st.text_input(
-          "Especifique la otra objeción *",
+          "Especifique la otra objeción",
           placeholder="Escriba aquí el detalle de la objeción...",
       )
 
@@ -731,7 +997,10 @@ with tab_registro:
     observaciones = st.text_area(
         "Observación / Compromiso del médico",
         height=95,
-        placeholder="Ej. Evaluará muestras de ALMA Urea 10% en pacientes con xerosis durante 7 días...",
+        placeholder=(
+            "Ej. Evaluará muestras de ALMA Urea 10% en pacientes con xerosis"
+            " durante 7 días..."
+        ),
     )
 
   # ------------------------------------------
@@ -742,62 +1011,67 @@ with tab_registro:
       type="primary",
       use_container_width=True,
   ):
-    objecion_final = (
-        f"Otro: {otra_objecion_texto.strip()}"
-        if objecion_sel == "Otro"
-        else objecion_sel
-    )
-
-    if not visitadora.strip():
-      st.warning("⚠️ Por favor ingresa el nombre de la visitadora médica.")
-    elif not str(doctor_nombre).strip():
-      st.warning("⚠️ Por favor ingresa o selecciona el nombre del doctor.")
-    elif objecion_sel == "Otro" and not otra_objecion_texto.strip():
-      st.warning("⚠️ Por favor escribe el detalle en 'Especifique la otra objeción'.")
+    if objecion_sel == "Otro":
+      objecion_final = (
+          f"Otro: {otra_objecion_texto.strip()}"
+          if otra_objecion_texto.strip()
+          else "Otro"
+      )
     else:
-      try:
-        nueva_fila = {
-            "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M"),
-            "visitadora": visitadora.strip(),
-            "tipo_registro": modulo_medico,
-            "doctor": str(doctor_nombre).strip(),
-            "distrito": distrito,
-            "tipo_establecimiento": tipo_establecimiento,
-            "nombre_establecimiento": nombre_establecimiento.strip(),
-            "horario_visita": horario_visita.strip(),
-            "zona": zona,
-            "especialidad": especialidad,
-            "autoriza_grabar": autoriza_grabar,
-            "accion_pitch": accion_pitch,
-            "sampling_realizado": sampling_realizado,
-            "cantidad_sampling": cantidad_sampling.strip(),
-            "proxima_visita": str(proxima_visita),
-            "hidratante_receta": hidratante_receta.strip(),
-            "marca_actual": marca_actual.strip(),
-            "nivel_interes": nivel_interes,
-            "objecion": objecion_final,
-            "farmacia_aliada": farmacia_aliada.strip(),
-            "encargado_farmacia": encargado_farmacia.strip(),
-            "stock_alma": stock_alma,
-            "quiere_sell_in": quiere_sell_in,
-            "horario_atencion": horario_atencion.strip(),
-            "dias_atencion": dias_atencion.strip(),
-            "whatsapp": whatsapp.strip(),
-            "farmacia_cercana_comp": farmacia_cercana_comp.strip(),
-            "marcas_competencia": marcas_competencia.strip(),
-            "rango_precios_comp": rango_precios_comp.strip(),
-            "cobertura": cobertura.strip(),
-            "sampling_cierre": sampling_cierre.strip(),
-            "feedback_cierre": feedback_cierre.strip(),
-            "observaciones": observaciones.strip(),
-        }
-        guardar_visita_nube(nueva_fila)
-        st.success(
-            f"✅ Registro de **{doctor_nombre}** guardado correctamente en Laboratorio VENA."
-        )
-        st.rerun()
-      except Exception as err_save:
-        st.error(f"Error al guardar: {err_save}")
+      objecion_final = objecion_sel
+
+    try:
+      nueva_fila = {
+          "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M"),
+          "visitadora": visitadora.strip() or nombre_usuario_activo,
+          "correo_usuario": correo_usuario_activo,
+          "tipo_registro": modulo_medico,
+          "doctor": str(doctor_nombre).strip(),
+          "distrito": distrito,
+          "tipo_establecimiento": tipo_establecimiento,
+          "nombre_establecimiento": nombre_establecimiento.strip(),
+          "horario_visita": horario_visita.strip(),
+          "zona": zona,
+          "especialidad": especialidad,
+          "autoriza_grabar": autoriza_grabar,
+          "desea_capacitacion": desea_capacitacion,
+          "fecha_capacitacion": fecha_capacitacion_str,
+          "hora_capacitacion": hora_capacitacion.strip(),
+          "break_capacitacion": break_capacitacion.strip(),
+          "capacidad_auditorio": capacidad_auditorio.strip(),
+          "lugar_capacitacion": lugar_capacitacion.strip(),
+          "accion_pitch": accion_pitch,
+          "sampling_realizado": sampling_realizado,
+          "cantidad_sampling": cantidad_sampling.strip(),
+          "proxima_visita": str(proxima_visita),
+          "hidratante_receta": hidratante_receta.strip(),
+          "marca_actual": marca_actual.strip(),
+          "nivel_interes": nivel_interes,
+          "objecion": objecion_final,
+          "farmacia_aliada": farmacia_aliada.strip(),
+          "encargado_farmacia": encargado_farmacia.strip(),
+          "stock_alma": stock_alma,
+          "quiere_sell_in": quiere_sell_in,
+          "horario_atencion": horario_atencion.strip(),
+          "dias_atencion": dias_atencion.strip(),
+          "whatsapp": whatsapp.strip(),
+          "farmacia_cercana_comp": farmacia_cercana_comp.strip(),
+          "marcas_competencia": marcas_competencia.strip(),
+          "rango_precios_comp": rango_precios_comp.strip(),
+          "cobertura": cobertura.strip(),
+          "sampling_cierre": sampling_cierre.strip(),
+          "feedback_cierre": feedback_cierre.strip(),
+          "observaciones": observaciones.strip(),
+      }
+      resumen_txt = construir_resumen_correo(nueva_fila)
+      guardar_visita_nube(nueva_fila, correo_usuario_activo, resumen_txt)
+      st.success(
+          "✅ Registro guardado y resumen enviado a"
+          f" **{correo_usuario_activo}**."
+      )
+      st.rerun()
+    except Exception as err_save:
+      st.error(f"Error al guardar: {err_save}")
 
   st.markdown(
       """
@@ -864,13 +1138,18 @@ with tab_ruta:
 
     df_lista = df_ultimo.copy()
     if filtro_zona != "Todas las zonas":
-      df_lista = df_lista[df_lista["zona"].astype(str).str.strip() == filtro_zona]
+      df_lista = df_lista[
+          df_lista["zona"].astype(str).str.strip() == filtro_zona
+      ]
 
     if buscar_txt.strip():
       q = buscar_txt.strip().lower()
       df_lista = df_lista[
           df_lista["doctor"].astype(str).str.lower().str.contains(q, na=False)
-          | df_lista["distrito"].astype(str).str.lower().str.contains(q, na=False)
+          | df_lista["distrito"]
+          .astype(str)
+          .str.lower()
+          .str.contains(q, na=False)
           | df_lista["nombre_establecimiento"]
           .astype(str)
           .str.lower()
@@ -884,24 +1163,31 @@ with tab_ruta:
     for _, med in df_lista.iterrows():
       with st.container(border=True):
         st.markdown(
-            f'<div class="section-heading">{med["doctor"]} • {med.get("especialidad", "")}</div>',
+            f'<div class="section-heading">{med["doctor"]} •'
+            f' {med.get("especialidad", "")}</div>',
             unsafe_allow_html=True,
         )
         st.caption(
-            f"🏥 {med.get('tipo_establecimiento', '')}: {med.get('nombre_establecimiento', '-')} • "
-            f"📍 {med.get('distrito', '')} ({med.get('zona', '')})"
+            f"🏥 {med.get('tipo_establecimiento', '')}:"
+            f" {med.get('nombre_establecimiento', '-')} • 📍"
+            f" {med.get('distrito', '')} ({med.get('zona', '')})"
         )
         st.write(
-            f"**Interés:** {med.get('nivel_interes', '')} | **Objeción:** {med.get('objecion', '')} | "
-            f"📅 **Próx. visita:** `{str(med.get('proxima_visita', ''))[:10]}`"
+            f"**Interés:** {med.get('nivel_interes', '')} | **Objeción:**"
+            f" {med.get('objecion', '')} | 📅 **Próx. visita:**"
+            f" `{str(med.get('proxima_visita', ''))[:10]}`"
         )
         if str(med.get("whatsapp", "")).strip():
           st.write(
-              f"📱 **WhatsApp:** {med['whatsapp']} | 🕒 **Atención:** {med.get('dias_atencion', '')} ({med.get('horario_atencion', '')})"
+              f"📱 **WhatsApp:** {med['whatsapp']} | 🕒 **Atención:**"
+              f" {med.get('dias_atencion', '')}"
+              f" ({med.get('horario_atencion', '')})"
           )
         if str(med.get("farmacia_aliada", "")).strip():
           st.write(
-              f"💊 **Farmacia:** {med['farmacia_aliada']} (Stock ALMA: {med.get('stock_alma', '-')}, Sell-In: {med.get('quiere_sell_in', '-')})"
+              f"💊 **Farmacia:** {med['farmacia_aliada']} (Stock ALMA:"
+              f" {med.get('stock_alma', '-')}, Sell-In:"
+              f" {med.get('quiere_sell_in', '-')})"
           )
         if str(med.get("observaciones", "")).strip():
           st.info(f"📝 {med['observaciones']}")
