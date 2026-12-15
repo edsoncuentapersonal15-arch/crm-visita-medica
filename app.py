@@ -420,8 +420,7 @@ def construir_resumen_correo(fila_dict):
       ),
       (
           f"Cobertura: {fila_dict.get('cobertura', '')} | "
-          f"Sampling cierre: {fila_dict.get('sampling_cierre', '')} | "
-          f"Feedback cierre: {fila_dict.get('feedback_cierre', '')}"
+          f"Sampling cierre: {fila_dict.get('sampling_cierre', '')}"
       ),
       f"Observaciones / Compromiso: {fila_dict.get('observaciones', '')}",
   ]
@@ -546,6 +545,15 @@ with col_usr_salir:
     st.session_state["usuario_logueado"] = None
     st.rerun()
 
+if "form_reset_id" not in st.session_state:
+  st.session_state["form_reset_id"] = 0
+
+if "registro_guardado_msg" in st.session_state and st.session_state["registro_guardado_msg"]:
+  st.success(st.session_state["registro_guardado_msg"])
+  st.session_state["registro_guardado_msg"] = ""
+
+rid = st.session_state["form_reset_id"]
+
 tab_registro, tab_ruta = st.tabs(["📝 Ficha de Campo", "🎯 Ruta y Médicos"])
 
 # ==========================================
@@ -565,6 +573,7 @@ with tab_registro:
         "Visitadora Médica",
         value=nombre_usuario_activo,
         placeholder="Nombre de la visitadora",
+        key=f"visitadora_{rid}",
     )
 
     modulo_medico = st.radio(
@@ -574,6 +583,7 @@ with tab_registro:
             "🔍 Consultar Doctor Registrado",
         ],
         horizontal=True,
+        key=f"modulo_medico_{rid}",
     )
 
     medicos_existentes = (
@@ -599,11 +609,13 @@ with tab_registro:
         doctor_nombre = st.text_input(
             "Nombre del Doctor",
             placeholder="Ej. Dr. Carlos Mendoza",
+            key=f"doctor_nombre_texto_alt_{rid}",
         )
       else:
         doctor_nombre = st.selectbox(
             "Buscar / Seleccionar Doctor Registrado",
             options=medicos_existentes,
+            key=f"doctor_nombre_sel_{rid}",
         )
         historial_doc = df_visitas[
             df_visitas["doctor"].astype(str).str.strip() == doctor_nombre
@@ -621,6 +633,7 @@ with tab_registro:
       doctor_nombre = st.text_input(
           "Nombre del Doctor",
           placeholder="Ej. Dr. Carlos Mendoza",
+          key=f"doctor_nombre_nuevo_{rid}",
       )
 
     col_m1, col_m2 = st.columns(2)
@@ -635,6 +648,7 @@ with tab_registro:
           "Distrito (Lima)",
           options=DISTRITOS_LIMA,
           index=idx_distrito,
+          key=f"distrito_{rid}",
       )
     with col_m2:
       tipos_estab = ["Clínica", "Hospital", "Consultorio"]
@@ -646,6 +660,7 @@ with tab_registro:
           "Tipo de Establecimiento",
           options=tipos_estab,
           index=idx_estab,
+          key=f"tipo_establecimiento_{rid}",
       )
 
     col_m3, col_m4 = st.columns(2)
@@ -654,12 +669,14 @@ with tab_registro:
           "Nombre de Clínica / Hospital / Consultorio",
           value=str(datos_previos.get("nombre_establecimiento", "")),
           placeholder="Ej. Clínica Anglo Americana - Cons. 402",
+          key=f"nombre_establecimiento_{rid}",
       )
     with col_m4:
       horario_visita = st.text_input(
           "Horario de Visita",
           value=str(datos_previos.get("horario_visita", "")),
           placeholder="Ej. 10:30 a.m. - 11:30 a.m.",
+          key=f"horario_visita_{rid}",
       )
 
     col_m5, col_m6, col_m7 = st.columns(3)
@@ -672,6 +689,7 @@ with tab_registro:
           "Zona",
           options=ZONAS_LIMA,
           index=idx_zona,
+          key=f"zona_{rid}",
       )
     with col_m6:
       esp_previa = str(datos_previos.get("especialidad", "")).strip()
@@ -684,6 +702,7 @@ with tab_registro:
           "Especialidad",
           options=ESPECIALIDADES,
           index=idx_esp,
+          key=f"especialidad_{rid}",
       )
     with col_m7:
       opciones_grabar = ["Sí", "No", "Bajo condiciones"]
@@ -697,11 +716,13 @@ with tab_registro:
           "¿Autoriza grabar en su local?",
           options=opciones_grabar,
           index=idx_grabar,
+          key=f"autoriza_grabar_{rid}",
       )
 
     desea_capacitacion = st.selectbox(
         "¿Desea capacitación?",
         options=["No", "Sí"],
+        key=f"desea_capacitacion_{rid}",
     )
 
     fecha_capacitacion_str = ""
@@ -716,12 +737,14 @@ with tab_registro:
         fecha_cap_val = st.date_input(
             "Fecha de la capacitación",
             value=date.today() + timedelta(days=7),
+            key=f"fecha_cap_{rid}",
         )
         fecha_capacitacion_str = str(fecha_cap_val)
       with col_cap2:
         hora_capacitacion = st.text_input(
             "Hora de la capacitación",
             placeholder="Ej. 04:00 p.m.",
+            key=f"hora_cap_{rid}",
         )
 
       col_cap3, col_cap4 = st.columns(2)
@@ -729,16 +752,19 @@ with tab_registro:
         break_capacitacion = st.text_input(
             "¿Desea algún break (compartir)?",
             placeholder="Ej. Sí, coffee break / bocaditos",
+            key=f"break_cap_{rid}",
         )
       with col_cap4:
         capacidad_auditorio = st.text_input(
             "Capacidad del auditorio",
             placeholder="Ej. 25 personas",
+            key=f"capacidad_aud_{rid}",
         )
 
       lugar_capacitacion = st.text_input(
           "Lugar de la capacitación",
           placeholder="Ej. Auditorio Clínica / Consultorio",
+          key=f"lugar_cap_{rid}",
       )
 
   # ------------------------------------------
@@ -766,7 +792,9 @@ with tab_registro:
           if st.session_state["btn_sel_pitch"]
           else "Pitch realizado"
       )
-      if st.button(label_pitch, key="toggle_pitch", use_container_width=True):
+      if st.button(
+          label_pitch, key=f"toggle_pitch_{rid}", use_container_width=True
+      ):
         st.session_state["btn_sel_pitch"] = not st.session_state["btn_sel_pitch"]
         st.rerun()
 
@@ -777,7 +805,7 @@ with tab_registro:
           else "Sampling entregado"
       )
       if st.button(
-          label_sampling, key="toggle_sampling", use_container_width=True
+          label_sampling, key=f"toggle_sampling_{rid}", use_container_width=True
       ):
         st.session_state["btn_sel_sampling"] = not st.session_state[
             "btn_sel_sampling"
@@ -791,7 +819,7 @@ with tab_registro:
           else "Folleto entregado"
       )
       if st.button(
-          label_folleto, key="toggle_folleto", use_container_width=True
+          label_folleto, key=f"toggle_folleto_{rid}", use_container_width=True
       ):
         st.session_state["btn_sel_folleto"] = not st.session_state[
             "btn_sel_folleto"
@@ -814,16 +842,19 @@ with tab_registro:
           "¿Se realizó el sampling?",
           options=["Sí", "No"],
           index=0 if st.session_state["btn_sel_sampling"] else 1,
+          key=f"sampling_realizado_{rid}",
       )
     with col_p3:
       cantidad_sampling = st.text_input(
           "Cantidad de sampling",
           placeholder="Ej. 6 unidades ALMA Urea 10%",
+          key=f"cantidad_sampling_{rid}",
       )
     with col_p4:
       proxima_visita = st.date_input(
           "Fecha de próxima visita",
           value=date.today() + timedelta(days=7),
+          key=f"proxima_visita_{rid}",
       )
 
   # ------------------------------------------
@@ -841,12 +872,14 @@ with tab_registro:
           "¿Qué hidratante receta en la actualidad?",
           value=str(datos_previos.get("hidratante_receta", "")),
           placeholder="Ej. Emoliente con urea 10% / ceramidas",
+          key=f"hidratante_receta_{rid}",
       )
     with col_f2:
       marca_actual = st.text_input(
           "¿Qué marca usa actualmente?",
           value=str(datos_previos.get("marca_actual", "")),
           placeholder="Ej. Eucerin, Cetaphil, ISDIN, La Roche...",
+          key=f"marca_actual_{rid}",
       )
 
     col_f3, col_f4 = st.columns(2)
@@ -854,6 +887,7 @@ with tab_registro:
       nivel_interes = st.selectbox(
           "Nivel de interés",
           options=["Alto", "Medio", "Bajo"],
+          key=f"nivel_interes_{rid}",
       )
     with col_f4:
       objecion_sel = st.selectbox(
@@ -866,6 +900,7 @@ with tab_registro:
               "Sin objeción",
               "Otro",
           ],
+          key=f"objecion_sel_{rid}",
       )
 
     otra_objecion_texto = ""
@@ -873,6 +908,7 @@ with tab_registro:
       otra_objecion_texto = st.text_input(
           "Especifique la otra objeción",
           placeholder="Escriba aquí el detalle de la objeción...",
+          key=f"otra_objecion_{rid}",
       )
 
   # ------------------------------------------
@@ -890,12 +926,14 @@ with tab_registro:
           "Farmacia cercana",
           value=str(datos_previos.get("farmacia_aliada", "")),
           placeholder="Ej. Botica Dermatológica San Borja",
+          key=f"farmacia_aliada_{rid}",
       )
     with col_fa2:
       encargado_farmacia = st.text_input(
           "Encargado de la farmacia",
           value=str(datos_previos.get("encargado_farmacia", "")),
           placeholder="Nombre del químico o encargado",
+          key=f"encargado_farmacia_{rid}",
       )
 
     col_fa3, col_fa4 = st.columns(2)
@@ -903,11 +941,13 @@ with tab_registro:
       stock_alma = st.selectbox(
           "¿Tiene ALMA en stock?",
           options=["No", "Sí", "No sabe"],
+          key=f"stock_alma_{rid}",
       )
     with col_fa4:
       quiere_sell_in = st.selectbox(
           "¿Quiere Sell-In?",
           options=["Sí", "No"],
+          key=f"quiere_sell_in_{rid}",
       )
 
   # ------------------------------------------
@@ -925,18 +965,21 @@ with tab_registro:
           "Horario de atención",
           value=str(datos_previos.get("horario_atencion", "")),
           placeholder="Ej. 9:00 a.m. - 6:00 p.m.",
+          key=f"horario_atencion_{rid}",
       )
     with col_h2:
       dias_atencion = st.text_input(
           "Días de atención",
           value=str(datos_previos.get("dias_atencion", "")),
           placeholder="Ej. Lunes, Miércoles y Viernes",
+          key=f"dias_atencion_{rid}",
       )
     with col_h3:
       whatsapp = st.text_input(
           "Número de WhatsApp",
           value=str(datos_previos.get("whatsapp", "")),
           placeholder="Ej. 987 654 321",
+          key=f"whatsapp_{rid}",
       )
 
   # ------------------------------------------
@@ -952,6 +995,7 @@ with tab_registro:
         "Nombre de la farmacia más cercana",
         value=str(datos_previos.get("farmacia_cercana_comp", "")),
         placeholder="Ej. Inkafarma / Botica Magistral frente a clínica",
+        key=f"farmacia_cercana_comp_{rid}",
     )
 
     col_c1, col_c2 = st.columns(2)
@@ -960,12 +1004,14 @@ with tab_registro:
           "Marcas líderes exhibidas / recetadas",
           value=str(datos_previos.get("marcas_competencia", "")),
           placeholder="Ej. Eucerin UreaRepair, CeraVe, Bioderma",
+          key=f"marcas_competencia_{rid}",
       )
     with col_c2:
       rango_precios_comp = st.text_input(
           "Precio promedio / formato competencia",
           value=str(datos_previos.get("rango_precios_comp", "")),
           placeholder="Ej. S/ 85 - S/ 120 (250 ml / 400 ml)",
+          key=f"rango_precios_comp_{rid}",
       )
 
   # ------------------------------------------
@@ -977,22 +1023,44 @@ with tab_registro:
         unsafe_allow_html=True,
     )
 
-    col_cd1, col_cd2, col_cd3 = st.columns(3)
+    for key_cierre in ["btn_cierre_cobertura", "btn_cierre_sampling"]:
+      if key_cierre not in st.session_state:
+        st.session_state[key_cierre] = False
+
+    st.caption("Marque los indicadores cumplidos en el cierre:")
+    col_cd1, col_cd2 = st.columns(2)
     with col_cd1:
-      cobertura = st.text_input(
-          "Cobertura",
-          placeholder="Ej. 8/10 médicos",
+      label_cob = (
+          "✅ Cobertura"
+          if st.session_state["btn_cierre_cobertura"]
+          else "Cobertura"
       )
+      if st.button(
+          label_cob, key=f"toggle_cierre_cob_{rid}", use_container_width=True
+      ):
+        st.session_state["btn_cierre_cobertura"] = not st.session_state[
+            "btn_cierre_cobertura"
+        ]
+        st.rerun()
+
     with col_cd2:
-      sampling_cierre = st.text_input(
-          "Sampling total",
-          placeholder="Ej. 18 muestras",
+      label_samp_cierre = (
+          "✅ Sampling"
+          if st.session_state["btn_cierre_sampling"]
+          else "Sampling"
       )
-    with col_cd3:
-      feedback_cierre = st.text_input(
-          "Feedback del día",
-          placeholder="Ej. 5 interesados altos",
-      )
+      if st.button(
+          label_samp_cierre,
+          key=f"toggle_cierre_samp_{rid}",
+          use_container_width=True,
+      ):
+        st.session_state["btn_cierre_sampling"] = not st.session_state[
+            "btn_cierre_sampling"
+        ]
+        st.rerun()
+
+    cobertura_valor = 1 if st.session_state["btn_cierre_cobertura"] else 0
+    sampling_cierre_valor = 1 if st.session_state["btn_cierre_sampling"] else 0
 
     observaciones = st.text_area(
         "Observación / Compromiso del médico",
@@ -1001,6 +1069,7 @@ with tab_registro:
             "Ej. Evaluará muestras de ALMA Urea 10% en pacientes con xerosis"
             " durante 7 días..."
         ),
+        key=f"observaciones_{rid}",
     )
 
   # ------------------------------------------
@@ -1058,15 +1127,23 @@ with tab_registro:
           "farmacia_cercana_comp": farmacia_cercana_comp.strip(),
           "marcas_competencia": marcas_competencia.strip(),
           "rango_precios_comp": rango_precios_comp.strip(),
-          "cobertura": cobertura.strip(),
-          "sampling_cierre": sampling_cierre.strip(),
-          "feedback_cierre": feedback_cierre.strip(),
+          "cobertura": cobertura_valor,
+          "sampling_cierre": sampling_cierre_valor,
+          "feedback_cierre": "",
           "observaciones": observaciones.strip(),
       }
       resumen_txt = construir_resumen_correo(nueva_fila)
       guardar_visita_nube(nueva_fila, correo_usuario_activo, resumen_txt)
-      st.success(
-          "✅ Registro guardado y resumen enviado a"
+
+      # Reiniciar todos los botones y campos del formulario para el siguiente registro
+      st.session_state["btn_sel_pitch"] = False
+      st.session_state["btn_sel_sampling"] = False
+      st.session_state["btn_sel_folleto"] = False
+      st.session_state["btn_cierre_cobertura"] = False
+      st.session_state["btn_cierre_sampling"] = False
+      st.session_state["form_reset_id"] += 1
+      st.session_state["registro_guardado_msg"] = (
+          "✅ Registro guardado, formulario limpiado y resumen enviado a"
           f" **{correo_usuario_activo}**."
       )
       st.rerun()
