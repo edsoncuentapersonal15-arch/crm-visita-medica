@@ -248,6 +248,29 @@ COLUMNAS_VISITAS = [
     "observaciones",
 ]
 
+COLUMNAS_INVENTARIO = [
+    "fecha_registro",
+    "fecha_movimiento",
+    "visitadora",
+    "correo_usuario",
+    "tipo_producto",
+    "nombre_producto",
+    "cantidad",
+    "tipo_movimiento",
+    "observaciones",
+]
+
+TIPOS_PRODUCTO_INVENTARIO = [
+    "muestra",
+    "ficha tecnica",
+    "targeta ALMA",
+    "bolsas ALMA",
+    "lapiceros",
+    "folletos / brochures",
+    "banners / afiches",
+    "otro merch",
+]
+
 DISTRITOS_LIMA = [
     "Ancón",
     "Ate",
@@ -338,7 +361,17 @@ def obtener_datos_nube():
       else pd.DataFrame(columns=["correo", "contraseña", "nombre"])
   )
 
-  return df, df_usuarios
+  movimientos = data.get("inventario", data.get("movimientos", []))
+  if not movimientos:
+    df_inv = pd.DataFrame(columns=COLUMNAS_INVENTARIO)
+  else:
+    df_inv = pd.DataFrame(movimientos)
+    for col in COLUMNAS_INVENTARIO:
+      if col not in df_inv.columns:
+        df_inv[col] = ""
+    df_inv = df_inv[COLUMNAS_INVENTARIO]
+
+  return df, df_usuarios, df_inv
 
 
 def construir_resumen_correo(fila_dict):
@@ -427,7 +460,9 @@ def construir_resumen_correo(fila_dict):
   return "\n".join(lineas)
 
 
-def guardar_visita_nube(fila_dict, correo_destino, resumen_texto):
+def guardar_visita_nube(
+    fila_dict, correo_destino, resumen_texto, movimientos_descuento=None
+):
   payload = dict(fila_dict)
   payload["destinatario_correo"] = correo_destino
   payload["asunto_correo"] = (
@@ -435,6 +470,8 @@ def guardar_visita_nube(fila_dict, correo_destino, resumen_texto):
       f"({fila_dict.get('fecha_registro', '')})"
   )
   payload["cuerpo_correo"] = resumen_texto
+  if movimientos_descuento:
+    payload["movimientos_inventario"] = movimientos_descuento
 
   resp = requests.post(APPS_SCRIPT_URL, json=payload, timeout=15)
   resp.raise_for_status()
@@ -442,6 +479,127 @@ def guardar_visita_nube(fila_dict, correo_destino, resumen_texto):
   if resultado.get("status") != "ok":
     raise RuntimeError(resultado.get("mensaje", "Error desconocido al guardar"))
   obtener_datos_nube.clear()
+
+
+def guardar_movimiento_inventario_nube(movimiento_dict):
+  payload = {
+      "pestana_destino": "Inventario",
+      "movimiento_inventario": movimiento_dict,
+  }
+  resp = requests.post(APPS_SCRIPT_URL, json=payload, timeout=15)
+  resp.raise_for_status()
+  resultado = resp.json()
+  if resultado.get("status") != "ok":
+    raise RuntimeError(resultado.get("mensaje", "Error desconocido al guardar"))
+  obtener_datos_nube.clear()
+
+
+def extraer_cantidad_numerica(texto_cantidad):
+  if texto_cantidad is None:
+    return 0.0
+  limpio = str(texto_cantidad).strip()
+  if not limpio:
+    return 0.0
+  digitos = ""
+  punto_usado = False
+  for ch in limpio:
+    if ch.isdigit():
+      digitos += ch
+    elif ch in [".", ","] and not punto_usado and digitos:
+      digitos += "."
+      punto_usado = True
+    elif digitos:
+      break
+  try:
+    return float(digitos) if digitos else 0.0
+  except ValueError:
+    return 0.0
+
+
+def descontar_automatico_inventarios(
+    fecha_reg,
+    visitadora_nom,
+    correo_usr,
+    doctor_nom,
+    accion_pitch_txt,
+    sampling_realizado_txt,
+    cantidad_sampling_txt,
+):
+  descuentos = []
+  cant_samp = extraer_cantidad_numerica(cantidad_sampling_txt)
+  if sampling_realizado_txt == "Sí" and cant_samp > 0:
+    descuentos.append({
+        "fecha_registro": fecha_reg,
+        "fecha_movimiento": str(date.today()),
+        "visitadora": visitadora_nom,
+        "correo_usuario": correo_usr,
+        "tipo_producto": "muestra",
+        "nombre_producto": cantidad_sampling_txt.strip() or "Muestra ALMA",
+        "cantidad": cant_samp,
+        "tipo_movimiento": "SALIDA",
+        "observaciones": f"Entrega en visita a {doctor_nom}".strip(),
+    })
+
+  if "Folleto entregado" in str(accion_pitch_txt):
+    descuentos.append({
+        "fecha_registro": fecha_reg,
+        "fecha_movimiento": str(date.today()),
+        "visitadora": visitadora_nom,
+        "correo_usuario": correo_usr,
+        "tipo_producto": "folletos / brochures",
+        "nombre_producto": "",
+        "cantidad": 1.0,
+        "tipo_movimiento": "SALIDA",
+        "observaciones": f"Folleto entregado en visita a {doctor_nom}".strip(),
+    })
+
+  return descuentos
+
+
+def construir_cuadro_reporte_stock(df_inv_usuario):
+  if df_inv_usuario.empty:
+    return pd.DataFrame(
+        columns=["Registro", "Entregadas", "Stock", "Faltan pedir"]
+    )
+
+  filas_resumen = []
+  df_tmp = df_inv_usuario.copy()
+  df_tmp["tipo_prod_norm"] = (
+      df_tmp["tipo_producto"].astype(str).str.strip().str.lower()
+  )
+  df_tmp["nombre_prod_norm"] = df_tmp["nombre_producto"].astype(str).str.strip()
+  df_tmp["mov_norm"] = (
+      df_tmp["tipo_movimiento"].astype(str).str.strip().str.upper()
+  )
+  df_tmp["cant_num"] = pd.to_numeric(df_tmp["cantidad"], errors="coerce").fillna(
+      0.0
+  )
+
+  for (t_prod, n_prod), grupo in df_tmp.groupby(
+      ["tipo_prod_norm", "nombre_prod_norm"], dropna=False
+  ):
+    entradas = grupo[grupo["mov_norm"] == "ENTRADA"]["cant_num"].sum()
+    entregadas = grupo[grupo["mov_norm"] == "SALIDA"]["cant_num"].sum()
+    stock_actual = entradas - entregadas
+    faltan_pedir = max(0.0, entregadas - entradas)
+
+    if t_prod == "muestra":
+      etiqueta = (
+          f"{n_prod} ({t_prod})" if n_prod else f"Muestra sin nombre ({t_prod})"
+      )
+    elif t_prod == "otro merch":
+      etiqueta = f"{n_prod} ({t_prod})" if n_prod else t_prod
+    else:
+      etiqueta = t_prod
+
+    filas_resumen.append({
+        "Registro": etiqueta,
+        "Entregadas": round(entregadas, 2),
+        "Stock": round(stock_actual, 2),
+        "Faltan pedir": round(faltan_pedir, 2),
+    })
+
+  return pd.DataFrame(filas_resumen)
 
 
 # ==========================================
@@ -469,7 +627,7 @@ st.markdown(
 )
 
 try:
-  df_visitas, df_usuarios = obtener_datos_nube()
+  df_visitas, df_usuarios, df_inventario = obtener_datos_nube()
 except Exception as err:
   st.error(f"No se pudo conectar con Google Sheets: {err}")
   st.info(
@@ -548,13 +706,25 @@ with col_usr_salir:
 if "form_reset_id" not in st.session_state:
   st.session_state["form_reset_id"] = 0
 
-if "registro_guardado_msg" in st.session_state and st.session_state["registro_guardado_msg"]:
+if "inv_reset_id" not in st.session_state:
+  st.session_state["inv_reset_id"] = 0
+
+if (
+    "registro_guardado_msg" in st.session_state
+    and st.session_state["registro_guardado_msg"]
+):
   st.success(st.session_state["registro_guardado_msg"])
   st.session_state["registro_guardado_msg"] = ""
 
 rid = st.session_state["form_reset_id"]
+irid = st.session_state["inv_reset_id"]
 
-tab_registro, tab_ruta = st.tabs(["📝 Ficha de Campo", "🎯 Ruta y Médicos"])
+tab_registro, tab_ruta, tab_inventario, tab_reporte_stock = st.tabs([
+    "📝 Ficha de Campo",
+    "🎯 Ruta y Médicos",
+    "📦 Registro de inventario",
+    "📊 Reporte de stock",
+])
 
 # ==========================================
 # PESTAÑA 1: FICHA DE REGISTRO EN CAMPO
@@ -1090,12 +1260,16 @@ with tab_registro:
       objecion_final = objecion_sel
 
     try:
+      fecha_reg_actual = datetime.now().strftime("%Y-%m-%d %H:%M")
+      visitadora_limpia = visitadora.strip() or nombre_usuario_activo
+      doctor_limpio = str(doctor_nombre).strip()
+
       nueva_fila = {
-          "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M"),
-          "visitadora": visitadora.strip() or nombre_usuario_activo,
+          "fecha_registro": fecha_reg_actual,
+          "visitadora": visitadora_limpia,
           "correo_usuario": correo_usuario_activo,
           "tipo_registro": modulo_medico,
-          "doctor": str(doctor_nombre).strip(),
+          "doctor": doctor_limpio,
           "distrito": distrito,
           "tipo_establecimiento": tipo_establecimiento,
           "nombre_establecimiento": nombre_establecimiento.strip(),
@@ -1132,8 +1306,22 @@ with tab_registro:
           "feedback_cierre": "",
           "observaciones": observaciones.strip(),
       }
+      movimientos_descuento = descontar_automatico_inventarios(
+          fecha_reg=fecha_reg_actual,
+          visitadora_nom=visitadora_limpia,
+          correo_usr=correo_usuario_activo,
+          doctor_nom=doctor_limpio,
+          accion_pitch_txt=accion_pitch,
+          sampling_realizado_txt=sampling_realizado,
+          cantidad_sampling_txt=cantidad_sampling,
+      )
       resumen_txt = construir_resumen_correo(nueva_fila)
-      guardar_visita_nube(nueva_fila, correo_usuario_activo, resumen_txt)
+      guardar_visita_nube(
+          nueva_fila,
+          correo_usuario_activo,
+          resumen_txt,
+          movimientos_descuento=movimientos_descuento,
+      )
 
       # Reiniciar todos los botones y campos del formulario para el siguiente registro
       st.session_state["btn_sel_pitch"] = False
@@ -1268,3 +1456,141 @@ with tab_ruta:
           )
         if str(med.get("observaciones", "")).strip():
           st.info(f"📝 {med['observaciones']}")
+
+# ==========================================
+# PESTAÑA 3: REGISTRO DE INVENTARIO
+# ==========================================
+with tab_inventario:
+  with st.container(border=True):
+    st.markdown(
+        '<div class="section-heading">registro de inventario</div>',
+        unsafe_allow_html=True,
+    )
+
+    fecha_inv = st.date_input(
+        "Fecha",
+        value=date.today(),
+        key=f"fecha_inv_{irid}",
+    )
+
+    st.text_input(
+        "Usuario logueado",
+        value=nombre_usuario_activo,
+        disabled=True,
+        key=f"usuario_inv_fijo_{irid}",
+    )
+
+    tipo_producto_inv = st.selectbox(
+        "Tipo de producto",
+        options=TIPOS_PRODUCTO_INVENTARIO,
+        key=f"tipo_producto_inv_{irid}",
+    )
+
+    nombre_producto_inv = ""
+    cantidad_inv = 0.0
+
+    if tipo_producto_inv == "muestra":
+      nombre_producto_inv = st.text_input(
+          "Nombre del producto",
+          placeholder="Ej. ALMA Urea 10%",
+          key=f"nombre_muestra_inv_{irid}",
+      )
+      cantidad_inv = st.number_input(
+          "Cantidad de muestras",
+          min_value=0.0,
+          step=1.0,
+          value=0.0,
+          key=f"cant_muestra_inv_{irid}",
+      )
+    elif tipo_producto_inv == "otro merch":
+      nombre_producto_inv = st.text_input(
+          "¿Qué merch se está registrando?",
+          placeholder="Especifique el artículo de merch...",
+          key=f"nombre_otro_merch_inv_{irid}",
+      )
+      cantidad_inv = st.number_input(
+          "Cantidad",
+          min_value=0.0,
+          step=1.0,
+          value=0.0,
+          key=f"cant_otro_merch_inv_{irid}",
+      )
+    else:
+      cantidad_inv = st.number_input(
+          "Cantidad",
+          min_value=0.0,
+          step=1.0,
+          value=0.0,
+          key=f"cant_general_inv_{irid}",
+      )
+
+    observacion_inv = st.text_area(
+        "Observación del registro",
+        height=90,
+        placeholder="Escriba alguna observación del registro...",
+        key=f"obs_inv_{irid}",
+    )
+
+    if st.button(
+        "💾 Guardar inventario",
+        type="primary",
+        use_container_width=True,
+        key=f"btn_guardar_inv_{irid}",
+    ):
+      try:
+        movimiento_nuevo = {
+            "fecha_registro": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "fecha_movimiento": str(fecha_inv),
+            "visitadora": nombre_usuario_activo,
+            "correo_usuario": correo_usuario_activo,
+            "tipo_producto": tipo_producto_inv,
+            "nombre_producto": nombre_producto_inv.strip(),
+            "cantidad": float(cantidad_inv),
+            "tipo_movimiento": "ENTRADA",
+            "observaciones": observacion_inv.strip(),
+        }
+        guardar_movimiento_inventario_nube(movimiento_nuevo)
+        st.session_state["inv_reset_id"] += 1
+        st.session_state["registro_guardado_msg"] = (
+            "✅ Inventario registrado correctamente para"
+            f" **{nombre_usuario_activo}**."
+        )
+        st.rerun()
+      except Exception as err_inv:
+        st.error(f"Error al guardar inventario: {err_inv}")
+
+# ==========================================
+# PESTAÑA 4: REPORTE DE STOCK
+# ==========================================
+with tab_reporte_stock:
+  with st.container(border=True):
+    st.markdown(
+        '<div class="section-heading">reporte de stock</div>',
+        unsafe_allow_html=True,
+    )
+    st.write(f"**Fecha:** `{date.today().strftime('%Y-%m-%d')}`")
+    st.write(f"**Usuario:** **{nombre_usuario_activo}**")
+
+    if df_inventario.empty:
+      df_inv_usr = pd.DataFrame(columns=COLUMNAS_INVENTARIO)
+    else:
+      mask_correo = (
+          df_inventario["correo_usuario"].astype(str).str.strip().str.lower()
+          == correo_usuario_activo.strip().lower()
+      )
+      mask_nombre = (
+          df_inventario["visitadora"].astype(str).str.strip().str.lower()
+          == nombre_usuario_activo.strip().lower()
+      )
+      df_inv_usr = df_inventario[mask_correo | mask_nombre].copy()
+
+    df_cuadro = construir_cuadro_reporte_stock(df_inv_usr)
+
+    if df_cuadro.empty:
+      st.info("No hay registros de inventario para este usuario.")
+    else:
+      st.dataframe(
+          df_cuadro,
+          use_container_width=True,
+          hide_index=True,
+      )
