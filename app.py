@@ -521,9 +521,12 @@ def descontar_automatico_inventarios(
     visitadora_nom,
     correo_usr,
     doctor_nom,
-    accion_pitch_txt,
     sampling_realizado_txt,
+    producto_sampling_txt,
     cantidad_sampling_txt,
+    merch_entregado_bool,
+    tipo_merch_txt,
+    cantidad_merch_txt,
 ):
   descuentos = []
   cant_samp = extraer_cantidad_numerica(cantidad_sampling_txt)
@@ -534,23 +537,25 @@ def descontar_automatico_inventarios(
         "visitadora": visitadora_nom,
         "correo_usuario": correo_usr,
         "tipo_producto": "muestra",
-        "nombre_producto": cantidad_sampling_txt.strip() or "Muestra ALMA",
+        "nombre_producto": str(producto_sampling_txt or "").strip()
+        or "Muestra ALMA",
         "cantidad": cant_samp,
         "tipo_movimiento": "SALIDA",
         "observaciones": f"Entrega en visita a {doctor_nom}".strip(),
     })
 
-  if "Folleto entregado" in str(accion_pitch_txt):
+  cant_merch = extraer_cantidad_numerica(cantidad_merch_txt)
+  if merch_entregado_bool and str(tipo_merch_txt or "").strip() and cant_merch > 0:
     descuentos.append({
         "fecha_registro": fecha_reg,
         "fecha_movimiento": str(date.today()),
         "visitadora": visitadora_nom,
         "correo_usuario": correo_usr,
-        "tipo_producto": "folletos / brochures",
+        "tipo_producto": str(tipo_merch_txt).strip(),
         "nombre_producto": "",
-        "cantidad": 1.0,
+        "cantidad": cant_merch,
         "tipo_movimiento": "SALIDA",
-        "observaciones": f"Folleto entregado en visita a {doctor_nom}".strip(),
+        "observaciones": f"Merch entregado en visita a {doctor_nom}".strip(),
     })
 
   return descuentos
@@ -983,13 +988,13 @@ with tab_registro:
         st.rerun()
 
     with b_col3:
-      label_folleto = (
-          "✅ Folleto entregado"
+      label_merch = (
+          "✅ Merch entregado"
           if st.session_state["btn_sel_folleto"]
-          else "Folleto entregado"
+          else "Merch entregado"
       )
       if st.button(
-          label_folleto, key=f"toggle_folleto_{rid}", use_container_width=True
+          label_merch, key=f"toggle_folleto_{rid}", use_container_width=True
       ):
         st.session_state["btn_sel_folleto"] = not st.session_state[
             "btn_sel_folleto"
@@ -1002,30 +1007,110 @@ with tab_registro:
     if st.session_state["btn_sel_sampling"]:
       acciones_marcadas.append("Sampling entregado")
     if st.session_state["btn_sel_folleto"]:
-      acciones_marcadas.append("Folleto entregado")
+      acciones_marcadas.append("Merch entregado")
 
     accion_pitch = ", ".join(acciones_marcadas)
 
-    col_p2, col_p3, col_p4 = st.columns(3)
-    with col_p2:
-      sampling_realizado = st.selectbox(
-          "¿Se realizó el sampling?",
-          options=["Sí", "No"],
-          index=0 if st.session_state["btn_sel_sampling"] else 1,
-          key=f"sampling_realizado_{rid}",
-      )
-    with col_p3:
-      cantidad_sampling = st.text_input(
-          "Cantidad de sampling",
-          placeholder="Ej. 6 unidades ALMA Urea 10%",
-          key=f"cantidad_sampling_{rid}",
-      )
-    with col_p4:
-      proxima_visita = st.date_input(
-          "Fecha de próxima visita",
-          value=date.today() + timedelta(days=7),
-          key=f"proxima_visita_{rid}",
-      )
+    productos_sampling_inv = (
+        sorted(
+            [
+                str(p).strip()
+                for p in df_inventario[
+                    df_inventario["tipo_producto"]
+                    .astype(str)
+                    .str.strip()
+                    .str.lower()
+                    == "muestra"
+                ]["nombre_producto"]
+                .dropna()
+                .unique()
+                if str(p).strip()
+            ]
+        )
+        if not df_inventario.empty
+        else []
+    )
+
+    tipos_merch_inv = (
+        sorted(
+            [
+                str(t).strip()
+                for t in df_inventario["tipo_producto"].dropna().unique()
+                if str(t).strip() and str(t).strip().lower() != "muestra"
+            ]
+        )
+        if not df_inventario.empty
+        else []
+    )
+
+    sampling_realizado = "Sí" if st.session_state["btn_sel_sampling"] else "No"
+    producto_sampling_sel = ""
+    cantidad_sampling_num = 0.0
+
+    if st.session_state["btn_sel_sampling"]:
+      col_s1, col_s2 = st.columns(2)
+      with col_s1:
+        if productos_sampling_inv:
+          producto_sampling_sel = st.selectbox(
+              "Producto de sampling (Inventario)",
+              options=productos_sampling_inv,
+              key=f"producto_sampling_sel_{rid}",
+          )
+        else:
+          st.warning("No hay muestras registradas en Inventario.")
+          producto_sampling_sel = st.text_input(
+              "Nombre de muestra",
+              placeholder="Ej. ALMA Urea 10%",
+              key=f"producto_sampling_txt_{rid}",
+          )
+      with col_s2:
+        cantidad_sampling_num = st.number_input(
+            "Cantidad entregada de sampling",
+            min_value=0.0,
+            step=1.0,
+            value=0.0,
+            key=f"cantidad_sampling_num_{rid}",
+        )
+
+    cantidad_sampling = (
+        f"{cantidad_sampling_num:g} - {producto_sampling_sel}".strip(" -")
+        if st.session_state["btn_sel_sampling"]
+        else ""
+    )
+
+    tipo_merch_sel = ""
+    cantidad_merch_num = 0.0
+
+    if st.session_state["btn_sel_folleto"]:
+      col_me1, col_me2 = st.columns(2)
+      with col_me1:
+        if tipos_merch_inv:
+          tipo_merch_sel = st.selectbox(
+              "Tipo de merch (Inventario)",
+              options=tipos_merch_inv,
+              key=f"tipo_merch_sel_{rid}",
+          )
+        else:
+          st.warning("No hay tipos de merch registrados en Inventario.")
+          tipo_merch_sel = st.text_input(
+              "Tipo de merch",
+              placeholder="Ej. folletos / brochures",
+              key=f"tipo_merch_txt_{rid}",
+          )
+      with col_me2:
+        cantidad_merch_num = st.number_input(
+            "Cantidad entregada de merch",
+            min_value=0.0,
+            step=1.0,
+            value=0.0,
+            key=f"cantidad_merch_num_{rid}",
+        )
+
+    proxima_visita = st.date_input(
+        "Fecha de próxima visita",
+        value=date.today() + timedelta(days=7),
+        key=f"proxima_visita_{rid}",
+    )
 
   # ------------------------------------------
   # BLOQUE 3: FEEDBACK DEL MÉDICO
@@ -1311,9 +1396,12 @@ with tab_registro:
           visitadora_nom=visitadora_limpia,
           correo_usr=correo_usuario_activo,
           doctor_nom=doctor_limpio,
-          accion_pitch_txt=accion_pitch,
           sampling_realizado_txt=sampling_realizado,
-          cantidad_sampling_txt=cantidad_sampling,
+          producto_sampling_txt=producto_sampling_sel,
+          cantidad_sampling_txt=str(cantidad_sampling_num),
+          merch_entregado_bool=st.session_state["btn_sel_folleto"],
+          tipo_merch_txt=tipo_merch_sel,
+          cantidad_merch_txt=str(cantidad_merch_num),
       )
       resumen_txt = construir_resumen_correo(nueva_fila)
       guardar_visita_nube(
